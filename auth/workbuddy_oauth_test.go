@@ -195,6 +195,9 @@ func TestIsWorkBuddyAuthPendingError(t *testing.T) {
 		msg  string
 		want bool
 	}{
+		// 实测生产返回的真实文案（回填这条是为了防止再次漏判）。
+		{"workbuddy 授权失败: code=11217 msg=login ing...", true},
+		{"workbuddy 授权失败: code=11217 msg=login ing", true},
 		{"workbuddy 授权失败: code=10001 msg=用户未登录", true},
 		{"workbuddy 授权失败: code=1 msg=not logged in", true},
 		{"workbuddy 授权失败: code=1 msg=state not found", true},

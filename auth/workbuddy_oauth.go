@@ -247,14 +247,25 @@ func PollWorkBuddyAuth(ctx context.Context, realm, state, proxyURL string) (Work
 
 // isWorkBuddyAuthPendingError 判断授权轮询错误是否为「用户还没登录完」。
 //
-// 上游文案含「未登录 / not login / not authorized / 待授权」等；按关键词匹配而不是
-// 具体 code：实测不同 realm 的未完成码不一致（CN 与 global 分属不同网关）。
+// 实测上游未完成登录时返回 code=11217 msg=login ing（文案是「login ing...」，
+// 不是标准英文），因此这里同时按 code 与文案判断：
+//   - 11217 是「登录进行中」的专用业务码，最可靠
+//   - 文案兜底覆盖其他 realm/版本的等价说法
 func isWorkBuddyAuthPendingError(err error) bool {
 	if err == nil {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
-	for _, marker := range []string{"未登录", "not login", "not logged", "unauthorized", "待授权", "未授权", "expired state", "invalid state", "state not found"} {
+	// code 优先：11217 = 登录尚未完成。
+	for _, code := range []string{"code=11217", "code=11218"} {
+		if strings.Contains(msg, code) {
+			return true
+		}
+	}
+	for _, marker := range []string{
+		"login ing", "logining", "未登录", "not login", "not logged",
+		"unauthorized", "待授权", "未授权", "expired state", "invalid state", "state not found",
+	} {
 		if strings.Contains(msg, strings.ToLower(marker)) {
 			return true
 		}
