@@ -19,6 +19,10 @@ import {
   SecretInput,
   TEXTAREA_CLASS,
 } from "./WorkBuddyFormFields";
+import WorkBuddyOAuthPanel from "./WorkBuddyOAuthPanel";
+
+/** 添加方式：授权登录（默认）或手动填 token。 */
+type AddMode = "oauth" | "manual";
 
 interface AddDraft {
   name: string;
@@ -58,6 +62,8 @@ export default function WorkBuddyAddModal({
   const { showToast } = useToast();
   const [draft, setDraft] = useState<AddDraft>(EMPTY_ADD_DRAFT);
   const [submitting, setSubmitting] = useState(false);
+  // 默认走授权登录：不用手抄 token，是更省事也更不容易出错的方式。
+  const [mode, setMode] = useState<AddMode>("oauth");
 
   const realmOptions = [
     { label: t("workbuddy.realmGlobal"), value: "global" },
@@ -112,23 +118,62 @@ export default function WorkBuddyAddModal({
       onClose={close}
       contentClassName="sm:max-w-[620px]"
       footer={
-        <>
-          <Button variant="outline" onClick={close} disabled={submitting}>
-            {t("common.cancel")}
+        // 授权模式下由面板自己的按钮驱动，底部只留「关闭」。
+        mode === "manual" ? (
+          <>
+            <Button variant="outline" onClick={close} disabled={submitting}>
+              {t("common.cancel")}
+            </Button>
+            <Button onClick={() => void handleSubmit()} disabled={submitting || !canSubmit}>
+              {submitting ? <Loader2 className="animate-spin" /> : <Plus />}
+              {submitting ? t("workbuddy.adding") : t("workbuddy.addAccount")}
+            </Button>
+          </>
+        ) : (
+          <Button variant="outline" onClick={close}>
+            {t("common.close")}
           </Button>
-          <Button onClick={() => void handleSubmit()} disabled={submitting || !canSubmit}>
-            {submitting ? <Loader2 className="animate-spin" /> : <Plus />}
-            {submitting ? t("workbuddy.adding") : t("workbuddy.addAccount")}
-          </Button>
-        </>
+        )
       }
     >
       <div className="space-y-4">
-        <div className="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
-          <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <span>{t("workbuddy.addDesc")}</span>
+        {/* 方式切换：授权登录 / 手动填写 */}
+        <div className="grid grid-cols-2 gap-1 rounded-xl border border-border/70 bg-muted/30 p-1">
+          <button
+            type="button"
+            onClick={() => setMode("oauth")}
+            aria-pressed={mode === "oauth"}
+            className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+              mode === "oauth"
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {t("workbuddy.addModeOAuth")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("manual")}
+            aria-pressed={mode === "manual"}
+            className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+              mode === "manual"
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {t("workbuddy.addModeManual")}
+          </button>
         </div>
 
+        <div className="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span>{mode === "oauth" ? t("workbuddy.oauthDesc") : t("workbuddy.addDesc")}</span>
+        </div>
+
+        {mode === "oauth" ? (
+          <WorkBuddyOAuthPanel proxies={proxies} onAdded={onAdded} />
+        ) : (
+          <>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1.5">
             <FieldLabel>{t("workbuddy.name")}</FieldLabel>
@@ -210,6 +255,8 @@ export default function WorkBuddyAddModal({
           onChange={(proxyUrl) => setDraft((current) => ({ ...current, proxyUrl }))}
           proxies={proxies}
         />
+          </>
+        )}
       </div>
     </Modal>
   );

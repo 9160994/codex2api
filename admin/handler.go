@@ -1196,6 +1196,9 @@ func (h *Handler) RegisterRoutes(r *gin.Engine) {
 	// 每日签到：POST 手动触发（body 可选 {ids:[...]}，省略即全部），GET 查自动签到运行态
 	api.POST("/accounts/workbuddy/checkin", h.CheckinWorkBuddyAccounts)
 	api.GET("/accounts/workbuddy/checkin/status", h.GetWorkBuddyCheckinStatus)
+	// 设备授权添加：先取授权链接，用户在浏览器登录后轮询兑换 token 并建号
+	api.POST("/accounts/workbuddy/oauth/start", h.StartWorkBuddyOAuth)
+	api.POST("/accounts/workbuddy/oauth/poll", h.PollWorkBuddyOAuth)
 	api.PATCH("/accounts/:id/workbuddy", h.UpdateWorkBuddyAccount)
 	api.POST("/accounts/:id/workbuddy/test", h.TestWorkBuddyAccount)
 	api.POST("/accounts/:id/workbuddy/refresh", h.RefreshWorkBuddyAccessToken)

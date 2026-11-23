@@ -1493,6 +1493,28 @@ export interface WorkBuddyCheckinStatusResponse {
   last_result?: WorkBuddyCheckinSummary
 }
 
+// ---------- WorkBuddy 设备授权添加 ----------
+// 契约：POST /accounts/workbuddy/oauth/start → {session_id, auth_url}
+//       POST /accounts/workbuddy/oauth/poll  → {status: 'pending'|'ok', ...}
+export interface WorkBuddyOAuthStartResponse {
+  session_id: string
+  auth_url: string
+  realm: string
+  /** 会话有效期（秒），过期需重新获取授权链接 */
+  expires_in: number
+}
+
+export interface WorkBuddyOAuthPollResponse {
+  /** pending = 用户还没在浏览器完成登录，继续轮询；ok = 已建号 */
+  status: 'pending' | 'ok'
+  message?: string
+  id?: number
+  uid?: string
+  nickname?: string
+  realm?: string
+  expires_at?: string
+}
+
 export interface AntigravityOAuthStartRequest {
   name?: string
   proxy_url?: string

@@ -50,6 +50,8 @@ import type {
   WorkBuddyCreateResponse,
   WorkBuddyCheckinResponse,
   WorkBuddyCheckinStatusResponse,
+  WorkBuddyOAuthStartResponse,
+  WorkBuddyOAuthPollResponse,
   WorkBuddyDeleteResponse,
   WorkBuddyImportRequest,
   WorkBuddyImportResponse,
@@ -811,6 +813,19 @@ export const api = {
     }),
   getWorkBuddyCheckinStatus: () =>
     request<WorkBuddyCheckinStatusResponse>('/accounts/workbuddy/checkin/status'),
+  // 设备授权添加：先取授权链接，用户在浏览器登录后再轮询兑换 token。
+  startWorkBuddyOAuth: (data: { realm?: string; proxy_url?: string }) =>
+    request<WorkBuddyOAuthStartResponse>('/accounts/workbuddy/oauth/start', {
+      method: 'POST',
+      body: JSON.stringify(data),
+      timeoutMs: 60_000,
+    }),
+  pollWorkBuddyOAuth: (data: { session_id: string; name?: string; proxy_url?: string }) =>
+    request<WorkBuddyOAuthPollResponse>('/accounts/workbuddy/oauth/poll', {
+      method: 'POST',
+      body: JSON.stringify(data),
+      timeoutMs: 60_000,
+    }),
   fetchAntigravityModels: (data: AddAntigravityAccountRequest) =>
     request<{ models: string[] }>('/accounts/antigravity/models', {
       method: 'POST',
