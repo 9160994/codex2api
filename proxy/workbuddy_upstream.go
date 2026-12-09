@@ -60,7 +60,7 @@ func ExecuteWorkBuddyChatRequest(ctx context.Context, account *auth.Account, inb
 	if len(levels) > 0 {
 		level = levels[0]
 	}
-	body := prepareWorkBuddyChatBody(inboundBody)
+	body := prepareWorkBuddyChatBody(inboundBody, account)
 	body = workBuddySanitizeBody(body, level)
 
 	proxyURL := proxyOverride
@@ -171,7 +171,7 @@ func downstreamDomain(account *auth.Account) string {
 //     上限，长输出被截 → 翻译成 max_tokens
 //   - 上游 tool_choice 只接受字符串，对象形态（{"type":"function",...}）会 400
 //     code=11101 → 降级成 "auto"
-func prepareWorkBuddyChatBody(inboundBody []byte) []byte {
+func prepareWorkBuddyChatBody(inboundBody []byte, account *auth.Account) []byte {
 	body := inboundBody
 	if !gjson.GetBytes(body, "stream").Bool() {
 		body, _ = sjson.SetBytes(body, "stream", true)
@@ -196,17 +196,11 @@ func prepareWorkBuddyChatBody(inboundBody []byte) []byte {
 	// 必须先统一角色再做指纹改写，否则 developer 消息会被漏改。
 	body = normalizeWorkBuddyMessageRoles(body)
 	body = neutralizeWorkBuddyBlockedSignature(body)
-	// 上游只认 low/medium/high；客户端的 off/none/minimal、max/xhigh 这类档位会 400。
-	body = applyWorkBuddyDeepSeekThinking(body)
-	if effort := gjson.GetBytes(body, "reasoning_effort"); effort.Exists() && effort.Type == gjson.String {
-		switch strings.ToLower(strings.TrimSpace(effort.String())) {
-		case "none", "off", "minimal", "disabled":
-			body, _ = sjson.SetBytes(body, "reasoning_effort", "low")
-		case "max", "maximum", "xhigh", "x-high", "ultra":
-			body, _ = sjson.SetBytes(body, "reasoning_effort", "high")
-		}
-	}
-	return body
+	body = applyWorkBuddyDeepSeekThinking(body, account)
+	// 档位按 realm + 模型的支持表归一化（见 workbuddy_effort.go）。
+	// 不能无条件把 max 压成 high：CN 面 deepseek-v4.1-flash 本来就支持 max，
+	// 压掉等于让客户端永远拿不到最高档。
+	return normalizeWorkBuddyReasoningEffort(body, account)
 }
 
 // workBuddyBlockedSignatures 是上游按 prompt 指纹拦截的已知串（命中原样 → 11128）。
@@ -793,7 +787,10 @@ func (r *workBuddyDoneReader) Close() error {
 // 必须显式 thinking:{type:"enabled"} + 一个 reasoning_effort 档位，否则上游按
 // 「不思考」应答（实测表现为 delta 全空、无正文）。同时给 assistant 消息补
 // reasoning_content 字段（官方 requiresReasoningContentOnAssistantMessages）。
-func applyWorkBuddyDeepSeekThinking(body []byte) []byte {
+//
+// 缺省档位取该模型在档位表里的 defaultEffort（查不到则回落 high，与官方
+// configure thinking 的兜底一致）。
+func applyWorkBuddyDeepSeekThinking(body []byte, account *auth.Account) []byte {
 	model := strings.ToLower(strings.TrimSpace(gjson.GetBytes(body, "model").String()))
 	if !strings.HasPrefix(model, "deepseek") {
 		return body
@@ -807,7 +804,11 @@ func applyWorkBuddyDeepSeekThinking(body []byte) []byte {
 		return body
 	}
 	if !gjson.GetBytes(body, "reasoning_effort").Exists() {
-		body, _ = sjson.SetBytes(body, "reasoning_effort", "high")
+		defaultEffort := "high"
+		if cap, ok := workBuddyEffortCapFor(account, model); ok && cap.defaultEffort != "" {
+			defaultEffort = cap.defaultEffort
+		}
+		body, _ = sjson.SetBytes(body, "reasoning_effort", defaultEffort)
 	}
 	msgs := gjson.GetBytes(body, "messages")
 	if !msgs.IsArray() {
