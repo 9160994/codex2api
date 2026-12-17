@@ -29,28 +29,56 @@ type workBuddyEffortCap struct {
 
 // workBuddyCNEffortTable CN / CodeBuddy 面（copilot.tencent.com）的档位表。
 //
-// 数据来源：WorkBuddy 官方产品兜底表（CODEBUDDY_FALLBACK_MODELS 的 reasoningEfforts
-// + defaultReasoningEffort）。**deepseek-v4.1-flash 在国内面支持 low/high/max 三档**，
-// 早期这里一律把 max 压成 high，等于让客户端永远拿不到最高档。
+// 数据来源：线上 CN 目录（copilot.tencent.com，2026-12-17 抓取，39 个模型）里每个模型的
+// reasoning 对象，逐条对齐，不做推测：
+//   - 目录显式给出 reasoning.supportedEfforts 的模型 → efforts 原样抄录，
+//     defaultEffort 取 reasoning.defaultEffort
+//   - 目录只给固定 reasoning.effort（没有 supportedEfforts）的模型 → 只写 defaultEffort，
+//     efforts 留空：请求里显式带了档位就原样透传（上游并不校验档位，乱压只会白丢能力），
+//     只有「没带档位」的 deepseek 系才按目录补这个固定档
+//   - 目录里 reasoning 为 null 的模型（default、glm-4.6/4.7/5.0、hunyuan-chat、
+//     图像与视频模型）→ 不入表
 //
 // 未命中的模型不在表内：查表失败一律「原样透传」，不猜、不压。
+//
+// 目录里已下线的模型（hy3、hy3-x、hy4-preview、glm-5.1、glm-5v-turbo、kimi-k2.6、
+// kimi-k2.7、minimax-m3）随本次重建移除：线上目录已无这些条目，请求只会拿到
+// no_available_account。目录里的 aliases（hy4free / hy4flash-dev / step-5-preview）
+// 不是可用的模型 ID，同样不入表。
 var workBuddyCNEffortTable = map[string]workBuddyEffortCap{
-	"deepseek-v4-flash":   {efforts: []string{"low", "high", "max"}},
-	"deepseek-v4.1-flash": {efforts: []string{"low", "high", "max"}, defaultEffort: "high"},
-	"deepseek-v4-pro":     {efforts: []string{"low", "high", "xhigh"}, defaultEffort: "high"},
-	"hy4-preview":         {efforts: []string{"high"}, defaultEffort: "high"},
-	"hy4-preview-x":       {efforts: []string{"high"}},
-	"hy3":                 {efforts: []string{"low", "high"}, defaultEffort: "high"},
-	"hy3-x":               {efforts: []string{"low", "high"}, defaultEffort: "high"},
-	"glm-5.3":             {efforts: []string{"low", "high", "max"}, defaultEffort: "high"},
-	"glm-5.3-flash":       {efforts: []string{"low", "high", "max"}, defaultEffort: "high"},
-	"glm-5.2":             {efforts: []string{"high", "xhigh"}, defaultEffort: "high"},
-	"glm-5.1":             {efforts: []string{"medium"}},
-	"glm-5v-turbo":        {efforts: []string{"medium"}},
-	"kimi-k3-1":           {efforts: []string{"medium"}},
-	"kimi-k2.7":           {efforts: []string{"medium"}},
-	"kimi-k2.6":           {efforts: []string{"medium"}},
-	"minimax-m3":          {efforts: []string{"medium"}},
+	// —— 目录显式声明 supportedEfforts 的 18 个模型 ——
+	"deepseek-v4.1-flash":  {efforts: []string{"low", "high", "max"}, defaultEffort: "high"},
+	"deepseek-v4-pro":      {efforts: []string{"high", "xhigh"}, defaultEffort: "high"},
+	"glm-5.4":              {efforts: []string{"low", "high", "max"}, defaultEffort: "high"},
+	"glm-5.3":              {efforts: []string{"low", "high", "max"}, defaultEffort: "high"},
+	"glm-5.3-flash":        {efforts: []string{"low", "high", "max"}, defaultEffort: "high"},
+	"glm-5.2":              {efforts: []string{"high", "xhigh"}, defaultEffort: "high"},
+	"kimi-k3.1-pro":        {efforts: []string{"low", "high", "max"}, defaultEffort: "high"},
+	"kimi-k3-1":            {efforts: []string{"low", "high", "max"}, defaultEffort: "high"},
+	"kimi-k2.8-preview":    {efforts: []string{"low", "high", "max"}, defaultEffort: "high"},
+	"minimax-m4":           {efforts: []string{"low", "medium", "high", "xhigh", "max"}, defaultEffort: "high"},
+	"minimax-m4-highspeed": {efforts: []string{"low", "medium", "high", "xhigh", "max"}, defaultEffort: "high"},
+	"minimax-m3.1-flash":   {efforts: []string{"low", "medium", "high", "xhigh", "max"}, defaultEffort: "max"},
+	"space-bunny":          {efforts: []string{"low", "medium", "high", "xhigh", "max"}, defaultEffort: "max"},
+	"step-5":               {efforts: []string{"low", "medium", "high"}, defaultEffort: "high"},
+	"hy4std":               {efforts: []string{"high"}, defaultEffort: "high"},
+	"hy4flash":             {efforts: []string{"high"}, defaultEffort: "high"},
+	"hy4flash-free":        {efforts: []string{"high"}, defaultEffort: "high"},
+	"hy4-preview-x":        {efforts: []string{"high"}, defaultEffort: "high"},
+
+	// —— 目录只给固定 effort 的 12 个模型：只补缺省档，不收敛显式请求 ——
+	"auto":                 {defaultEffort: "high"},
+	"mimo-v2.6-pro":        {defaultEffort: "high"},
+	"deepseek-v4-flash":    {defaultEffort: "high"},
+	"fast-model":           {defaultEffort: "medium"},
+	"balanced-model":       {defaultEffort: "medium"},
+	"deep-model":           {defaultEffort: "medium"},
+	"deepseek-v3-2-volc":   {defaultEffort: "medium"},
+	"glm-4.6v":             {defaultEffort: "medium"},
+	"hunyuan-2.0-thinking": {defaultEffort: "medium"},
+	"kimi-k2-thinking":     {defaultEffort: "medium"},
+	"kimi-k2.5":            {defaultEffort: "medium"},
+	"minimax-m2.5":         {defaultEffort: "medium"},
 }
 
 // workBuddyGlobalEffortTable global / WorkBuddy 国际面（www.workbuddy.ai）的档位表。
