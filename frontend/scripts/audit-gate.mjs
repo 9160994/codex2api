@@ -5,7 +5,7 @@
 //
 // 白名单里的每一条都必须写明「为什么本项目不受影响」和复查时间。
 // 白名单只对 high/critical 生效,其余 severity 本来就不拦。
-// 拿不到审计结果(网络/解析失败)时一律失败,避免门禁静默失效。
+// 拿不到审计结果(网络/解析失败/registry 不支持 audit)时一律失败,避免门禁静默失效。
 
 import { spawnSync } from "node:child_process";
 
@@ -21,7 +21,8 @@ const ALLOWLIST = new Map([
 const BLOCKING_SEVERITIES = new Set(["high", "critical"]);
 
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-const result = spawnSync(npmCommand, ["audit", "--omit=dev", "--json"], {
+// 额外的参数原样透传给 npm audit,例如 `--registry=https://registry.npmjs.org/`。
+const result = spawnSync(npmCommand, ["audit", "--omit=dev", "--json", ...process.argv.slice(2)], {
   encoding: "utf8",
   maxBuffer: 32 * 1024 * 1024,
   // Windows 上 npm 是 .cmd，需要经 cmd.exe 启动。
@@ -44,6 +45,29 @@ try {
   process.exit(1);
 }
 
+// 镜像站(如 npmmirror)的 audit 端点会返回 `{"error":{...}}` 这类**合法 JSON**,
+// 里面没有任何审计数据,退出码也可能是 0。只看「能不能 parse」会把"拿不到结果"
+// 当成"0 条漏洞"静默放行,所以必须按形状校验:必须是对象、不能带 error、
+// 必须有 vulnerabilities 字段。
+if (!report || typeof report !== "object" || Array.isArray(report)) {
+  console.error("audit-gate: npm audit 输出不是 JSON 对象,无法获取审计结果");
+  process.exit(1);
+}
+if (report.error) {
+  const { code, summary, detail } = report.error;
+  console.error(`audit-gate: npm audit 返回错误,无法获取审计结果:${summary ?? code ?? "unknown"}`);
+  if (detail) console.error(String(detail));
+  console.error(
+    "若当前 registry 未实现 audit 端点,请改用官方源:node scripts/audit-gate.mjs --registry=https://registry.npmjs.org/",
+  );
+  process.exit(1);
+}
+if (!report.vulnerabilities || typeof report.vulnerabilities !== "object") {
+  console.error("audit-gate: npm audit 输出缺少 vulnerabilities 字段,无法确认漏洞清单");
+  console.error(result.stdout.slice(0, 500));
+  process.exit(1);
+}
+
 /** 从 advisory url 里取 GHSA id,取不到时退回 npm 的数字 source id。 */
 function advisoryID(via) {
   const matched = /GHSA-[0-9a-z-]+/i.exec(via.url ?? "");
@@ -53,7 +77,7 @@ function advisoryID(via) {
 // vulnerabilities[pkg].via 里既有 advisory 对象,也有指向其它包名的字符串(传递依赖),
 // 后者的 advisory 会在其根包上出现,这里只收对象形态并按 id 去重。
 const advisories = new Map();
-for (const vuln of Object.values(report.vulnerabilities ?? {})) {
+for (const vuln of Object.values(report.vulnerabilities)) {
   for (const via of vuln.via ?? []) {
     if (typeof via !== "object" || !BLOCKING_SEVERITIES.has(via.severity)) continue;
     const id = advisoryID(via);
