@@ -66,9 +66,9 @@ Desktop 和 VSCode 的应用版本与其内置 CLI 版本一起同步、一起�
 go test -tags=http2legacy ./proxy ./proxy/wsrelay ./admin ./database
 go test -race -tags=http2legacy ./proxy -run 'TestCodex(ClientVersionCache|ClientVersionSync|ClientCandidate|MSIX|PEVersion|OfficialMSIX|Archive|ClientIdentity)'
 cd frontend
-pnpm typecheck
-pnpm test
-pnpm build
+npm run typecheck
+npm run test
+npm run build
 ```
 
 本次环境为 Go 1.27.1。已有 uTLS / `golang.org/x/net/http2` 路径在该环境的部分网络测试中触发空指针，因此完整相关包验证使用仓库已有的 `http2legacy` 构建标签。版本读取本身不依赖该标签；无网络依赖的版本用例也可直接运行。
